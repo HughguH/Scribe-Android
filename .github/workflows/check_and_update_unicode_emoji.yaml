@@ -1,6 +1,7 @@
 name: check_and_update_unicode_emoji
 
 on:
+    push:
     workflow_dispatch:
     schedule:
         - cron: "0 0 1 * *"
