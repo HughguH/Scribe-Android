@@ -1,5 +1,14 @@
 package main
 
+/*
+Golang script to automated update process in emoji_spec.txt file
+How to use it:
+	go run scripts/update_emoji_spec.go https://unicode.org/Public/emoji/latest/emoji-test.txt app/src/main/assets/emoji_spec.txt
+Arguments (passed to the script, excluding the `.go` file path):
+First argument: url to emoji-test.txt
+Second argument: path to emoji_spec.txt
+*/
+
 import (
 	"bufio"
 	"fmt"
@@ -10,12 +19,7 @@ import (
 	"strings"
 )
 
-type EmojiEntry struct {
-	Emoji   string
-	Version string
-	Name    string
-}
-
+// downloads unicode from given url, returns response body as string
 func downloadUnicode(url string) (string, error) {
 	resp, err := http.Get(url)
 	if err != nil {
@@ -32,9 +36,12 @@ func downloadUnicode(url string) (string, error) {
 	return string(body), nil
 }
 
+// removes variant selector
 func normalizeEmoji(emoji string) string {
 	return strings.ReplaceAll(emoji, "\uFE0F", "")
 }
+
+// returns functionally 'set' of emojis that are in emoji_spec.txt
 func loadExistingEmoji(path string) (map[string]struct{}, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -70,27 +77,7 @@ func loadExistingEmoji(path string) (map[string]struct{}, error) {
 	return have, nil
 }
 
-func parseUnicode(text string) []EmojiEntry {
-	var entries []EmojiEntry
-	re := regexp.MustCompile(`^[0-9A-F ]+;\s*fully-qualified\s+#\s+(\S+)\s+(E[\d.]+)\s+(.*)$`)
-	lines := strings.Split(text, "\n")
-
-	for _, line := range lines {
-		matches := re.FindStringSubmatch(line)
-
-		if matches == nil {
-			continue
-		}
-		entry := EmojiEntry{
-			Emoji:   matches[1],
-			Version: matches[2],
-			Name:    matches[3],
-		}
-		entries = append(entries, entry)
-	}
-	return entries
-}
-
+// Group maps unicode group names to match section names in emoji_spec.txt
 var groups = map[string]string{
 	"Smileys & Emotion": "smileys_emotion",
 	"People & Body":     "people_body",
@@ -102,26 +89,27 @@ var groups = map[string]string{
 	"Symbols":           "symbols",
 	"Flags":             "flags",
 }
-
 var (
-	groupRe = regexp.MustCompile(`^# group: (.*)$`)
-	emojiRe = regexp.MustCompile(`^[0-9A-F ]+;\s*fully-qualified\s+#\s+(\S+)\s+(E[\d.]+)\s+(.*)$`)
-	skinRe  = regexp.MustCompile(`[\x{1F3FB}-\x{1F3FF}]`)
+	groupRe = regexp.MustCompile(`^# group: (.*)$`)                                                //matches unicode group headers
+	emojiRe = regexp.MustCompile(`^[0-9A-F ]+;\s*fully-qualified\s+#\s+(\S+)\s+(E[\d.]+)\s+(.*)$`) //maches fully qualified emoji
+	skinRe  = regexp.MustCompile(`[\x{1F3FB}-\x{1F3FF}]`)                                          //maches skin tone modifiers
 )
 
+// Base emoji with skine tone wariants
 type Entry struct {
 	Emoji    string
 	Variants []string
 }
 
+// returns emojis from Unicode list that are not present in emoji_spec.txt
 func findMissing(text string, existing map[string]struct{}) map[string][]*Entry {
 	missing := make(map[string][]*Entry)
-	index := make(map[string]*Entry) // emoji bazowe -> wpis, do doklejania wariantów
+	index := make(map[string]*Entry)
 	category := ""
 
 	for _, line := range strings.Split(text, "\n") {
 		if m := groupRe.FindStringSubmatch(line); m != nil {
-			category = groups[m[1]] // pusty string dla grup, których Scribe nie używa
+			category = groups[m[1]]
 			continue
 		}
 		m := emojiRe.FindStringSubmatch(line)
@@ -135,7 +123,7 @@ func findMissing(text string, existing map[string]struct{}) map[string][]*Entry 
 			continue
 		}
 
-		if skinRe.MatchString(emoji) { // wariant koloru skóry
+		if skinRe.MatchString(emoji) {
 			if e, ok := index[base]; ok {
 				e.Variants = append(e.Variants, emoji)
 			}
@@ -149,6 +137,7 @@ func findMissing(text string, existing map[string]struct{}) map[string][]*Entry 
 	return missing
 }
 
+// inserts missing emojis into emoji_spec.txt
 func insertMissing(path string, missing map[string][]*Entry) (int, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -158,7 +147,7 @@ func insertMissing(path string, missing map[string][]*Entry) (int, error) {
 
 	var out []string
 	section := ""
-	lastIdx := -1 // miejsce tuż za ostatnią niepustą linią bieżącej sekcji
+	lastIdx := -1
 	added := 0
 
 	flush := func() {
@@ -182,7 +171,7 @@ func insertMissing(path string, missing map[string][]*Entry) (int, error) {
 
 	for _, line := range lines {
 		if strings.HasPrefix(line, "[") {
-			flush() // zamknij poprzednią sekcję
+			flush()
 			section = strings.Trim(strings.TrimSpace(line), "[]")
 			out = append(out, line)
 			lastIdx = len(out)
