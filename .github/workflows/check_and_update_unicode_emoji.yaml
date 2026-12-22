@@ -15,7 +15,7 @@ jobs:
               id: check
               run: |
                   #REMEMBER replace this repo to cribe-org/Scribe-Android
-                  if ["$GITHUB_REPOSITORY" = "HughguH/Scribe-Android"]; then
+                  if [ "$GITHUB_REPOSITORY" = "HughguH/Scribe-Android" ]; then
                     echo "is_remote_main=true" >> "$GITHUB_OUTPUT"
                   else
                     echo "is_remote_main=false" >> "$GITHUB_OUTPUT"
